@@ -1,0 +1,22 @@
+Trial patch for envs ips10_hosted3 / ws_p4_86_hosted3 (pioarduino 55.03.311, builder/frameworks/espidf.py).
+Apply ONLY to a private copy of ~/.platformio and build with PLATFORMIO_CORE_DIR pointing at it:
+it rewrites the shared framework packages. Apply with: patch -p1 -d <core>/platforms/<espressif32 55.03.311 dir>
+After a failed lib rebuild, delete esp32/sdkconfig.* and .pio/build/project.checksum, or pioarduino
+skips the rebuild.
+
+--- a/builder/frameworks/espidf.py
++++ b/builder/frameworks/espidf.py
+@@ -3038,6 +3038,13 @@
+         # mirroring the rename logic used by esp32-arduino-lib-builder's
+         # copy-libs.sh so the package stays consistent.
+         copy_idf_component_archives(lib_src, lib_dst)
++        # TRIAL (hosted 3.x): its libraries are built beside, not under, esp-idf/.
++        eh_libs = [a for a in Path(env_build).rglob("lib*.a") if a.name.startswith(("libeh_", "libesp_hosted_compat", "libesp_wifi_remote_glue"))]
++        if eh_libs:
++            for a in eh_libs:
++                shutil.copy2(a, Path(lib_dst) / a.name)
++            (Path(lib_dst) / "libespressif__esp_hosted.a").write_bytes(b"!<arch>\n")
++            print("*** TRIAL: copied %d esp_hosted 3.x libraries ***" % len(eh_libs))
+ 
+         _replace_copy(str(Path(lib_dst) / "libspi_flash.a"), str(Path(mem_var) / "libspi_flash.a"))
+         _replace_copy(str(Path(env_build) / "memory.ld"), str(Path(ld_dst) / "memory.ld"))

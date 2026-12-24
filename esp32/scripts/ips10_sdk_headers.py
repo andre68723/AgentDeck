@@ -13,7 +13,7 @@ import shlex
 
 Import("env")  # noqa: F821
 
-if env["PIOENV"] in ("ips10", "ws_p4_86"):
+if env["PIOENV"] in ("ips10", "ips10_hosted3", "ws_p4_86", "ws_p4_86_hosted3"):
     board = env.BoardConfig()
     variant = board.get("build.chip_variant", board.get("build.mcu"))
     package = env.PioPlatform().get_package_dir("framework-arduinoespressif32-libs")
@@ -32,3 +32,17 @@ if env["PIOENV"] in ("ips10", "ws_p4_86"):
         # Arduino libraries and application alike, including cloned envs.
         env.Prepend(CCFLAGS=["-I" + p for p in paths])
         print("[%s-sdk] Using %d matching managed-component header paths" % (env["PIOENV"], len(paths)))
+
+# esp_hosted 3.x moved its public headers into many per-feature include dirs, and
+# the trial env removes the packaged component's paths before adding 3.1.0.
+if env["PIOENV"] in ("ips10_hosted3", "ws_p4_86_hosted3"):
+    hosted = Path(env.subst("$PROJECT_DIR")) / "managed_components" / "espressif__esp_hosted"
+    dirs = sorted(str(d) for top in ("host", "common", "port")
+                  for d in (hosted / top).rglob("include") if d.is_dir() and not any("linux" in part or "idf_components" in part for part in d.relative_to(hosted).parts))
+    env.Append(CPPPATH=dirs)
+    print("[%s-sdk] Added %d esp_hosted 3.x include paths" % (env["PIOENV"], len(dirs)))
+    # Link the per-feature 3.x libraries whole: their features register themselves.
+    libs = sorted(str(a) for a in (Path(package) / variant / "lib").glob("lib*.a") if a.name.startswith(("libeh_", "libesp_hosted_compat", "libesp_wifi_remote_glue")))
+    if libs:
+        env.Append(LINKFLAGS=["-Wl,--whole-archive"] + libs + ["-Wl,--no-whole-archive"])
+        print("[%s-sdk] Linking %d esp_hosted 3.x libraries" % (env["PIOENV"], len(libs)))

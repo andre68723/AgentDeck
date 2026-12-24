@@ -16,6 +16,8 @@
 #include <esp_netif_net_stack.h>
 #include <lwip/netif.h>
 #include "sta_netif_guard.h"
+#include "hosted_version_guard.h"
+#include <esp32-hal-hosted.h>
 #endif
 
 static WiFiManager wm;
@@ -195,6 +197,15 @@ static bool startStation() {
     if (!on || !StaNetif::ready(station)) {
         Serial.println("[WiFi] The C6 radio did not start. Wi-Fi stays off; USB still works. "
                        "Check the ESP-Hosted versions (docs/esp32.md)");
+        return false;
+    }
+    // The core reads the C6 version while it starts ESP-Hosted.
+    uint32_t hostMajor = 0, slaveMajor = 0, minor = 0, patch = 0;
+    hostedGetHostVersion(&hostMajor, &minor, &patch);
+    hostedGetSlaveVersion(&slaveMajor, &minor, &patch);
+    if (HostedVersion::mismatched(hostMajor, slaveMajor)) {
+        Serial.printf("[WiFi] The C6 runs ESP-Hosted %u.x, this firmware needs 3.x. "
+                      "Wi-Fi stays off; USB still works.\n", (unsigned)slaveMajor);
         return false;
     }
 #else
